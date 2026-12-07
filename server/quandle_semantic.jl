@@ -352,12 +352,14 @@ into the dihedral quandle `Z_modulus` (action `a ▷ b = 2b - a` mod `modulus`).
 Returns the list of colourings as length-`p.generator_count` vectors of
 values in `0:modulus-1`. Exhaustive; cost `O(modulus^g · |relations|)`.
 
-For `g == 0` (the unknot's fundamental quandle), there is one trivial
-empty colouring, returned as `[Int[]]`.
+For `g == 0` the diagram is crossingless. Its one arc is not carried as a
+generator, but it still takes any colour, so there are `modulus` colourings,
+returned as the length-1 vectors `[0], …, [modulus-1]`. This matches
+`_dihedral_colouring_count`, which answers `modulus` for the same case.
 """
 function _enumerate_dihedral_colourings(p::QuandlePresentation, modulus::Int)::Vector{Vector{Int}}
     g = p.generator_count
-    g == 0 && return [Int[]]
+    g == 0 && return [[k] for k in 0:modulus-1]
 
     total = modulus ^ g
     valid = Vector{Vector{Int}}()
@@ -404,8 +406,7 @@ function _dihedral_image_histogram(p::QuandlePresentation, modulus::Int)::Vector
     cs = _enumerate_dihedral_colourings(p, modulus)
     hist = zeros(Int, modulus)
     for c in cs
-        img_size = isempty(c) ? 1 : length(unique(c))
-        hist[img_size] += 1
+        hist[length(unique(c))] += 1
     end
     hist
 end
