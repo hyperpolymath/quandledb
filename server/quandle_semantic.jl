@@ -76,7 +76,11 @@ end
 
 function _wirtinger_arc_to_generator(pd::KnotTheory.PlanarDiagram)
     all_arcs = sort(unique(vcat([collect(c.arcs) for c in pd.crossings]...)))
-    isempty(all_arcs) && return Dict{Int, Int}(), 0
+    # A crossingless diagram is one closed arc: one generator, no relations.
+    # That is the free quandle on one generator, the unknot's fundamental
+    # quandle. (Arcs are read from crossings, so a crossingless component of
+    # a diagram that also has crossings is still not represented.)
+    isempty(all_arcs) && return Dict{Int, Int}(), 1
 
     arc_to_idx = Dict{Int, Int}()
     for (i, arc) in enumerate(all_arcs)
@@ -295,7 +299,6 @@ end
 function _dihedral_colouring_count(p::QuandlePresentation, modulus::Int)::Int
     g = p.generator_count
     r = length(p.relations)
-    g == 0 && return modulus  # Unknot has modulus colourings
     r == 0 && return modulus^g
 
     M = zeros(Int, r, g)
@@ -352,14 +355,12 @@ into the dihedral quandle `Z_modulus` (action `a ▷ b = 2b - a` mod `modulus`).
 Returns the list of colourings as length-`p.generator_count` vectors of
 values in `0:modulus-1`. Exhaustive; cost `O(modulus^g · |relations|)`.
 
-For `g == 0` the diagram is crossingless. Its one arc is not carried as a
-generator, but it still takes any colour, so there are `modulus` colourings,
-returned as the length-1 vectors `[0], …, [modulus-1]`. This matches
-`_dihedral_colouring_count`, which answers `modulus` for the same case.
+The empty presentation (`g == 0`) has exactly one colouring, the empty map,
+returned as `[Int[]]`; `_dihedral_colouring_count` answers `1` for it. No
+diagram produces that presentation: a crossingless diagram has one generator.
 """
 function _enumerate_dihedral_colourings(p::QuandlePresentation, modulus::Int)::Vector{Vector{Int}}
     g = p.generator_count
-    g == 0 && return [[k] for k in 0:modulus-1]
 
     total = modulus ^ g
     valid = Vector{Vector{Int}}()
@@ -397,7 +398,8 @@ Skipped (returns an all-zero vector with an explicit sentinel) when
 too expensive to keep `quandle_descriptor` cheap.
 
 This is the KT-11 refined invariant: a strict refinement of
-`_dihedral_colouring_count` (which is `sum(histogram)`).
+`_dihedral_colouring_count` (which is `sum(histogram)` whenever the
+presentation has at least one generator).
 """
 function _dihedral_image_histogram(p::QuandlePresentation, modulus::Int)::Vector{Int}
     g = p.generator_count
@@ -406,7 +408,9 @@ function _dihedral_image_histogram(p::QuandlePresentation, modulus::Int)::Vector
     cs = _enumerate_dihedral_colourings(p, modulus)
     hist = zeros(Int, modulus)
     for c in cs
-        hist[length(unique(c))] += 1
+        # The bins are image sizes 1..modulus. Only the empty presentation's
+        # empty map has image size 0, and it is not counted.
+        isempty(c) || (hist[length(unique(c))] += 1)
     end
     hist
 end

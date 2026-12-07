@@ -56,6 +56,35 @@ presentation.
 Current status: this is a standard result; need to verify the
 implementation actually respects it.
 
+==== M5. Colouring count equals the number of colourings
+
+Statement: For every `+QuandlePresentation+` `+p+` with `+g+` generators
+and every prime `+q+`, `+_dihedral_colouring_count(p, q)+` equals the
+number of assignments `+c : {1..g} → Z_q+` that satisfy every relation
+`+c[out] = 2·c[rhs] − c[lhs] (mod q)+`. Equivalently: a homogeneous
+linear system over the field `+Z_q+` in `+g+` unknowns whose coefficient
+matrix has rank `+k+` has exactly `+q^(g − k)+` solutions, and
+`+_rank_mod_p!+` returns that rank.
+
+The statement must cover the boundary cases without exception: the empty
+presentation (`+g = 0+`, one colouring: the empty map) and a presentation
+with no relations (`+q^g+` colourings). A crossingless diagram presents
+the free quandle on one generator, so the unknot has `+q+` colourings by
+the general formula and needs no special case.
+
+Current status: *property-tested, not proved* (2026-12-07). 840 random
+presentations (`+q ∈ {2, 3, 5, 7}+`, `+g ∈ 1..5+`, 0 to 6 relations)
+plus the empty presentation — see `+server/test_colouring_g0.jl+`. The
+test compares the count with exhaustive enumeration. That is an
+independent method, not a proof.
+
+Obligation: the solution-count theorem is theory, so it belongs in Agda
+(rechecked in Rocq and Lean, no Mathlib). That the Julia routine
+implements it is an engineering property, for Idris2. Neither has been
+written or run. The statement holds only for prime `+q+`: for composite
+`+q+`, `+Z_q+` is not a field and `+_rank_mod_p!+` raises on a
+non-invertible pivot.
+
 === Systems obligations
 
 ==== S1. Fingerprint determinism across platforms
