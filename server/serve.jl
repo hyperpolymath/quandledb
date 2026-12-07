@@ -206,8 +206,11 @@ function semantic_descriptor(record::KnotRecord)
                 colouring_count_3 = q.colouring_count_3,
                 colouring_count_5 = q.colouring_count_5,
             )
-        catch
-            # If PD decoding/extraction fails, fall back to structural cache.
+        catch err
+            # Fall back to the structural descriptor, and say so: the record
+            # is then indexed as `fallback-v1`, which never enters a strong
+            # bucket (see `semantic_equivalence_buckets`).
+            @warn "quandle presentation extraction failed for $(record.name); indexing with fallback descriptor" exception = (err, catch_backtrace())
         end
     end
 
@@ -333,8 +336,14 @@ function semantic_equivalence_buckets(sdb::SemanticIndexDB, name::String)
     row = semantic_row_by_name(sdb, name)
     isnothing(row) && return nothing
 
+    # The strong bucket claims "same canonical quandle presentation". A
+    # fallback descriptor hashes the canonical Gauss code and carries no
+    # presentation, so it is excluded on both sides: a fallback row has an
+    # empty strong bucket and appears in nobody else's.
     strong_rows = DBInterface.execute(sdb.conn,
-        "SELECT knot_name FROM quandle_semantic_index WHERE descriptor_hash = ? ORDER BY knot_name",
+        """SELECT knot_name FROM quandle_semantic_index
+           WHERE descriptor_hash = ? AND descriptor_version NOT LIKE 'fallback-%'
+           ORDER BY knot_name""",
         [string(row[:descriptor_hash])])
     weak_rows = DBInterface.execute(sdb.conn,
         "SELECT knot_name FROM quandle_semantic_index WHERE quandle_key = ? ORDER BY knot_name",
