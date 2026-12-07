@@ -89,7 +89,9 @@ Abstract type for the semantic sidecar access layer.
 
   equiv_buckets(p::SemProvider, name::String) -> Union{NamedTuple, Nothing}
       Return (strong=Vector, weak=Vector) equivalence buckets for a knot name.
-      Returns `nothing` if the knot is not in the semantic index.
+      A provider may add `same_encoding=Vector`: rows that store the same
+      canonical diagram encoding. Returns `nothing` if the knot is not in
+      the semantic index.
 """
 abstract type SemProvider end
 
@@ -655,16 +657,21 @@ function _apply_find_equiv(rows, stage::KRLFindEquivStage, ctx)
         return result, "resolution unavailable (not indexed)", warns
     end
 
-    candidates = buckets.weak
+    # `same_encoding` is optional in the provider contract. A row can store
+    # the target's diagram without sharing its quandle key (its presentation
+    # could not be extracted), so the tier is a candidate source of its own.
+    same_encoding = hasproperty(buckets, :same_encoding) ? buckets.same_encoding : String[]
 
     # Attach equivalence metadata to each matching row
-    candidate_names = Set(candidates)
+    candidate_names = union(Set(buckets.weak), Set(same_encoding))
     for row in rows
         row_name = get(row, "name", nothing)
         if !isnothing(row_name) && row_name in candidate_names
             r = copy(row)
             r["_equiv_target"]     = target_name
             r["_equiv_confidence"] = string(conf)
+            r["_equiv_tier"] = row_name in same_encoding  ? "same_encoding" :
+                               row_name in buckets.strong ? "strong" : "weak"
             if row_name in buckets.strong
                 r["_equiv_class"] = copy(buckets.strong)
             else

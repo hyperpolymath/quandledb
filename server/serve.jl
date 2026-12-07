@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS quandle_semantic_index (
     quandle_key TEXT NOT NULL,
     diagram_format TEXT NOT NULL,
     canonical_representation TEXT NOT NULL,
+    canonical_diagram TEXT,
     component_count INTEGER NOT NULL,
     crossing_number INTEGER NOT NULL,
     writhe INTEGER NOT NULL,
@@ -71,6 +72,7 @@ const REQUIRED_SEMANTIC_COLUMNS = [
     ("quandle_key", "TEXT"),
     ("diagram_format", "TEXT"),
     ("canonical_representation", "TEXT"),
+    ("canonical_diagram", "TEXT"),
     ("component_count", "INTEGER"),
     ("crossing_number", "INTEGER"),
     ("writhe", "INTEGER"),
@@ -103,7 +105,8 @@ mutable struct SemanticIndexDB
         _ensure_semantic_columns!(conn)
         
         # Create standard indices via Skein.jl (DB-3 Phase B)
-        for col in ["descriptor_hash", "quandle_key", "crossing_number", "determinant",
+        for col in ["descriptor_hash", "quandle_key", "canonical_diagram",
+                    "crossing_number", "determinant",
                     "signature", "colouring_count_3", "colouring_count_5",
                     "writhe", "genus", "quandle_generator_count"]
             Skein.create_index!(conn, "quandle_semantic_index", col)
@@ -182,12 +185,20 @@ function _fallback_descriptor(record::KnotRecord, canonical::String, component_c
     )
 end
 
+"""
+    canonical_diagram_encoding(record) -> String
+
+The record's stored diagram in canonical form: the canonical PD blob when
+Skein recorded one, otherwise the canonical Gauss code. Together with
+`diagram_format` this is the key of the `same_encoding` bucket.
+"""
+function canonical_diagram_encoding(record::KnotRecord)::String
+    isnothing(record.canonical_diagram) || return record.canonical_diagram
+    Skein.serialise_gauss(Skein.canonical_gauss(record.gauss_code))
+end
+
 function semantic_descriptor(record::KnotRecord)
-    canonical = if !isnothing(record.canonical_diagram)
-        record.canonical_diagram
-    else
-        Skein.serialise_gauss(Skein.canonical_gauss(record.gauss_code))
-    end
+    canonical = canonical_diagram_encoding(record)
     component_count = component_count_from_pd_blob(record.pd_code)
 
     if !isnothing(record.pd_code)
@@ -224,18 +235,19 @@ function upsert_semantic_index!(sdb::SemanticIndexDB, record::KnotRecord)
     DBInterface.execute(sdb.conn,
         """INSERT INTO quandle_semantic_index (
                knot_name, descriptor_version, descriptor_hash, quandle_key,
-               diagram_format, canonical_representation, component_count,
+               diagram_format, canonical_representation, canonical_diagram, component_count,
                crossing_number, writhe, genus, determinant, signature,
                alexander_polynomial, jones_polynomial,
                quandle_generator_count, quandle_relation_count, quandle_degree_partition,
                colouring_count_3, colouring_count_5, indexed_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(knot_name) DO UPDATE SET
                descriptor_version = excluded.descriptor_version,
                descriptor_hash = excluded.descriptor_hash,
                quandle_key = excluded.quandle_key,
                diagram_format = excluded.diagram_format,
                canonical_representation = excluded.canonical_representation,
+               canonical_diagram = excluded.canonical_diagram,
                component_count = excluded.component_count,
                crossing_number = excluded.crossing_number,
                writhe = excluded.writhe,
@@ -251,7 +263,8 @@ function upsert_semantic_index!(sdb::SemanticIndexDB, record::KnotRecord)
                colouring_count_5 = excluded.colouring_count_5,
                indexed_at = excluded.indexed_at""",
         [record.name, d.descriptor_version, d.descriptor_hash, d.quandle_key,
-         record.diagram_format, d.canonical_representation, d.component_count,
+         record.diagram_format, d.canonical_representation,
+         canonical_diagram_encoding(record), d.component_count,
          record.crossing_number, record.writhe, _db_nullable(record.genus),
          _db_nullable(record.determinant), _db_nullable(record.signature),
          _db_nullable(record.alexander_polynomial), _db_nullable(record.jones_polynomial),
@@ -285,6 +298,7 @@ function semantic_to_dict(row)
         "quandle_key" => string(row[:quandle_key]),
         "diagram_format" => string(row[:diagram_format]),
         "canonical_representation" => string(row[:canonical_representation]),
+        "canonical_diagram" => _str_or_nothing(row[:canonical_diagram]),
         "component_count" => Int(row[:component_count]),
         "crossing_number" => Int(row[:crossing_number]),
         "writhe" => Int(row[:writhe]),
@@ -332,9 +346,36 @@ function _rows_to_names(rows)
     unique(string(r[:knot_name]) for r in rows)
 end
 
+"""
+    semantic_equivalence_buckets(sdb, name) -> NamedTuple or nothing
+
+Candidate rows for `name`, in three tiers. Every tier is a set of candidates,
+not a checked isotopy.
+
+- `same_encoding`: same `diagram_format` and same canonical diagram encoding.
+  For `pd` the encoding carries crossing signs. For `gauss` it does not, so a
+  diagram and its mirror image share an encoding. Empty for a row indexed
+  before the encoding was stored.
+- `strong`: same canonical quandle presentation (`descriptor_hash`). Fallback
+  descriptors are excluded on both sides.
+- `weak`: same `quandle_key`.
+
+`combined` is the union, in that order.
+"""
 function semantic_equivalence_buckets(sdb::SemanticIndexDB, name::String)
     row = semantic_row_by_name(sdb, name)
     isnothing(row) && return nothing
+
+    encoding = _str_or_nothing(row[:canonical_diagram])
+    same_encoding = if isnothing(encoding)
+        String[]
+    else
+        _rows_to_names(DBInterface.execute(sdb.conn,
+            """SELECT knot_name FROM quandle_semantic_index
+               WHERE diagram_format = ? AND canonical_diagram = ?
+               ORDER BY knot_name""",
+            [string(row[:diagram_format]), encoding]))
+    end
 
     # The strong bucket claims "same canonical quandle presentation". A
     # fallback descriptor hashes the canonical Gauss code and carries no
@@ -355,9 +396,10 @@ function semantic_equivalence_buckets(sdb::SemanticIndexDB, name::String)
     (
         descriptor_hash = string(row[:descriptor_hash]),
         quandle_key = string(row[:quandle_key]),
+        same_encoding = same_encoding,
         strong = strong,
         weak = weak,
-        combined = unique(vcat(strong, weak)),
+        combined = unique(vcat(same_encoding, strong, weak)),
     )
 end
 
@@ -747,6 +789,7 @@ function handle_semantic_equivalents(db::SkeinDB, sdb::SemanticIndexDB, name::St
         "name" => name,
         "descriptor_hash" => buckets.descriptor_hash,
         "quandle_key" => buckets.quandle_key,
+        "same_encoding_candidates" => buckets.same_encoding,
         "strong_candidates" => buckets.strong,
         "weak_candidates" => buckets.weak,
         "combined_candidates" => buckets.combined,
