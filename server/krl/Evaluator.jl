@@ -406,12 +406,33 @@ function _resolve_source(src::KRLSource,
     throw(KRLEvalError("unsupported source type: $(typeof(src))", "source", 0, 0))
 end
 
+"""
+    _pushable_filter_index(stages) -> Union{Int, Nothing}
+
+Index of the first filter that may be pushed to the data provider, or
+`nothing`.
+
+Pushing a filter evaluates it before every stage that precedes it, so it is
+sound only when the filter commutes with all of them. A filter commutes with
+`sort` (the sort is stable, so it keeps the survivors' relative order). It
+does not commute with `take` or `skip`: `take n | filter p` filters the first
+`n` rows, not the first `n` rows that satisfy `p`. Every other stage may
+change the row set or the fields the predicate reads, so the scan stops at
+the first stage that is not a sort.
+"""
+function _pushable_filter_index(stages::Vector{KRLPipeStage})
+    for (i, s) in enumerate(stages)
+        s isa KRLFilterStage && return i
+        s isa KRLSortStage || return nothing
+    end
+    nothing
+end
+
 function _resolve_skein_source(ctx::EvalContext, stages::Vector{KRLPipeStage})
     hints = PushdownHints()
     note  = "full scan"
 
-    # Peek at the first filter stage for pushdown opportunities
-    first_filter = findfirst(s -> s isa KRLFilterStage, stages)
+    first_filter = _pushable_filter_index(stages)
     if !isnothing(first_filter)
         residual = extract_pushdown!(hints, stages[first_filter].pred)
         if residual !== stages[first_filter].pred
