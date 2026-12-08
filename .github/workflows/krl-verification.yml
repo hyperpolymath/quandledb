@@ -67,6 +67,8 @@ jobs:
           julia --color=yes server/krl/test/parser_test.jl
           julia --color=yes server/krl/test/sql_test.jl
           julia --color=yes server/krl/test/seam_test.jl
+          julia --color=yes server/krl/test/pushdown_commute_test.jl
+          julia --color=yes server/krl/test/equiv_tier_test.jl
           julia --color=yes server/krl/test/resolution_boundary_test.jl
           julia --color=yes server/krl/test/explain_test.jl
 
@@ -130,6 +132,15 @@ jobs:
 
       - name: BR-5 crossing-order fuzz
         run: julia --color=yes --project=server server/test_br5_fuzz.jl
+
+      - name: Colouring count agrees with enumeration (random presentations, unknot)
+        run: julia --color=yes --project=server server/test_colouring_g0.jl
+
+      - name: Fallback descriptors stay out of the strong bucket
+        run: julia --color=yes --project=server server/test_fallback_bucket.jl
+
+      - name: Same-encoding bucket (definitional tier)
+        run: julia --color=yes --project=server server/test_same_encoding_bucket.jl
 
   agda-proofs:
     name: Agda proofs (--safe)

@@ -89,7 +89,9 @@ Abstract type for the semantic sidecar access layer.
 
   equiv_buckets(p::SemProvider, name::String) -> Union{NamedTuple, Nothing}
       Return (strong=Vector, weak=Vector) equivalence buckets for a knot name.
-      Returns `nothing` if the knot is not in the semantic index.
+      A provider may add `same_encoding=Vector`: rows that store the same
+      canonical diagram encoding. Returns `nothing` if the knot is not in
+      the semantic index.
 """
 abstract type SemProvider end
 
@@ -406,12 +408,33 @@ function _resolve_source(src::KRLSource,
     throw(KRLEvalError("unsupported source type: $(typeof(src))", "source", 0, 0))
 end
 
+"""
+    _pushable_filter_index(stages) -> Union{Int, Nothing}
+
+Index of the first filter that may be pushed to the data provider, or
+`nothing`.
+
+Pushing a filter evaluates it before every stage that precedes it, so it is
+sound only when the filter commutes with all of them. A filter commutes with
+`sort` (the sort is stable, so it keeps the survivors' relative order). It
+does not commute with `take` or `skip`: `take n | filter p` filters the first
+`n` rows, not the first `n` rows that satisfy `p`. Every other stage may
+change the row set or the fields the predicate reads, so the scan stops at
+the first stage that is not a sort.
+"""
+function _pushable_filter_index(stages::Vector{KRLPipeStage})
+    for (i, s) in enumerate(stages)
+        s isa KRLFilterStage && return i
+        s isa KRLSortStage || return nothing
+    end
+    nothing
+end
+
 function _resolve_skein_source(ctx::EvalContext, stages::Vector{KRLPipeStage})
     hints = PushdownHints()
     note  = "full scan"
 
-    # Peek at the first filter stage for pushdown opportunities
-    first_filter = findfirst(s -> s isa KRLFilterStage, stages)
+    first_filter = _pushable_filter_index(stages)
     if !isnothing(first_filter)
         residual = extract_pushdown!(hints, stages[first_filter].pred)
         if residual !== stages[first_filter].pred
@@ -634,16 +657,21 @@ function _apply_find_equiv(rows, stage::KRLFindEquivStage, ctx)
         return result, "resolution unavailable (not indexed)", warns
     end
 
-    candidates = buckets.weak
+    # `same_encoding` is optional in the provider contract. A row can store
+    # the target's diagram without sharing its quandle key (its presentation
+    # could not be extracted), so the tier is a candidate source of its own.
+    same_encoding = hasproperty(buckets, :same_encoding) ? buckets.same_encoding : String[]
 
     # Attach equivalence metadata to each matching row
-    candidate_names = Set(candidates)
+    candidate_names = union(Set(buckets.weak), Set(same_encoding))
     for row in rows
         row_name = get(row, "name", nothing)
         if !isnothing(row_name) && row_name in candidate_names
             r = copy(row)
             r["_equiv_target"]     = target_name
             r["_equiv_confidence"] = string(conf)
+            r["_equiv_tier"] = row_name in same_encoding  ? "same_encoding" :
+                               row_name in buckets.strong ? "strong" : "weak"
             if row_name in buckets.strong
                 r["_equiv_class"] = copy(buckets.strong)
             else
