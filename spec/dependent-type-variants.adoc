@@ -93,8 +93,9 @@ from knots
 
 When KRL reports that two knots are equivalent, the strength of that
 claim depends on which invariants were used. Jones polynomial matching
-is _necessary_ but not _sufficient_; quandle isomorphism is _exact_. The
-type of the result should reflect this.
+is _necessary_ but not _sufficient_; quandle isomorphism is _exact_ only
+up to mirror image with reversed orientation, and QuandleDB does not
+decide it. The type of the result should reflect this.
 
 ==== 3.2 Type Variants
 
@@ -107,6 +108,14 @@ Equivalence[Knot, Sufficient] -- proven by sufficient invariant combination
 Equivalence[Knot, Necessary]  -- all necessary conditions met, not proven
 Equivalence[Knot, Heuristic]  -- statistical match only
 ....
+
+NOTE: `+exact_invariants+` is empty in the current system. No invariant
+QuandleDB computes is complete: the quandle keys are per-diagram
+fingerprints, sound but incomplete. `+Exact+` is reserved for a future
+checked isotopy witness or a decided quandle isomorphism (which would
+still leave the reversed mirror image open). The evaluator reflects
+this: index matches are `+Heuristic+` candidates, and a query that asks
+for any higher level is rejected because it needs a checked witness.
 
 ==== 3.3 Typing Rules
 
@@ -145,7 +154,8 @@ combineConf : ConfEquiv t c1 -> ConfEquiv t c2 -> ConfEquiv t (MinConf c1 c2)
 
 [source,krl]
 ----
--- Request only exact results
+-- Request only exact results. Target syntax: the evaluator rejects this
+-- today, because no checked witness exists (see the note in 3.2).
 from knots
 | find_equivalent "3_1" via [quandle] confidence >= exact
 -- Type: ResultSet[Equivalence[Knot, Exact]]

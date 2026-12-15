@@ -144,9 +144,14 @@ end
 Relabel generators in `p` to canonical form: generators receive fresh ids
 `1, 2, 3, ...` in the order they first appear in sorted relations.
 
-Two presentations produce the same canonical form iff they represent the
-same presentation up to generator renaming. This is the basis for
-`canonical_presentation_blob`'s fingerprint.
+If two presentations produce the same canonical form, they are the same
+presentation up to generator renaming. The converse does not hold: the
+relabelling depends on the incoming labels, so one presentation under
+different labellings can reach different canonical forms (measured over
+500 random renamings: trefoil 1 form, figure-eight 2, five-crossing
+trefoil 5). Equal fingerprints are therefore sound, and unequal ones
+prove nothing. This is the basis for `canonical_presentation_blob`'s
+fingerprint.
 """
 function _canonicalize_pass(p::QuandlePresentation)::QuandlePresentation
     sorted_rel = sort(p.relations, by = r -> (r.lhs, r.rhs, r.out, r.is_inverse ? 1 : 0))

@@ -182,6 +182,14 @@ confidence(homfly)           = exact
 confidence(quandle)          = sufficient        (isomorphism implies equivalence)
 ....
 
+NOTE: This table is the draft design, not what the system does. No
+polynomial invariant is complete, so `+exact+` for Jones, Alexander and
+HOMFLY is not a claim that a match proves equivalence. Quandle
+isomorphism implies equivalence only up to mirror image with reversed
+orientation, and QuandleDB does not decide it. The evaluator treats
+every index match as a `+heuristic+` candidate and rejects a request for
+any higher level.
+
 ==== 5.3 Stratified Evaluation
 
 Invariants are evaluated in order of increasing cost. Early strata can

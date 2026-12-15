@@ -27,7 +27,15 @@ presentation for arbitrary connected PD codes.
 ==== M2. Reidemeister invariance
 
 Statement: If diagrams D₁ and D₂ differ by a single Reidemeister move,
-their extracted presentations produce the same fingerprint.
+their extracted presentations are isomorphic as quandles, so every
+invariant computed from them (the dihedral colouring counts and image
+histograms) agrees.
+
+This is *not* a statement about the fingerprint. The presentation hash
+and `+quandle_key+` are computed from one diagram and change under a
+Reidemeister move: the 3-crossing trefoil and the 5-crossing trefoil
+`+s1.S1.s1.s1.s1+` have different hashes and different keys (measured
+2026-12-15), with equal colouring counts.
 
 Current status: *property-tested for R1 and R2* (2026-04-12). - R1: kink
 injection + `+r1_simplify+` verified to reduce crossing count and
