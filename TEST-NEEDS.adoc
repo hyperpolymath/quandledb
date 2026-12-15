@@ -61,8 +61,12 @@ canonicalisation |high
 [arabic]
 . *Quandle fingerprint determinism* (property-based): Same input diagram
 → same fingerprint hash, across N=100+ random test diagrams.
-. *Quandle fingerprint canonicalisation*: For known-equivalent
-presentations (e.g. Reidemeister moves applied), fingerprint matches.
+. *Quandle fingerprint canonicalisation*: For one presentation under
+generator renaming and relation reordering, the fingerprint matches.
+This fails today for some presentations (see the
+`+canonicalize_presentation+` docstring). Reidemeister moves change the
+presentation and the fingerprint, so after a move test the invariant
+components (colouring counts, image histograms), not the fingerprint.
 . *Colouring count on known knots*: Trefoil, figure-eight, unknot
 against expected colouring counts into Z/3, Z/5.
 . *BEAM ↔ Julia NIF handshake*: BEAM test actually loads the NIF and

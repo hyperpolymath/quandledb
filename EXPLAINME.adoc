@@ -34,11 +34,14 @@ This project *does NOT* do the following:
 
 == Why it exists
 
-Quandle presentations are a complete invariant for many knot families under
-isotopy: two knots with different fundamental quandles are provably distinct.
-Unlike polynomial invariants (Jones, Alexander) which can fail to discriminate,
-quandle-based fingerprints provide semantic identity — *equivalence search*
-rather than just *property lookup*.
+The fundamental quandle determines a knot up to mirror image with reversed
+orientation: two knots with non-isomorphic fundamental quandles are provably
+distinct. Polynomial invariants (Jones, Alexander) are coarser and can fail to
+discriminate. QuandleDB does not decide quandle isomorphism. It computes
+fingerprints from one diagram's quandle presentation, so two diagrams of the
+same knot usually get different fingerprints, and a fingerprint match is a
+candidate for equivalence, not a proof. What this adds to *property lookup* is
+*candidate search*: unresolved is not unequal.
 
 Structurally: Skein stores raw diagrams; KnotTheory computes polynomial
 invariants; QuandleDB computes algebraic fingerprints derived from the
