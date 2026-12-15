@@ -122,10 +122,29 @@ that c ▷ a = b.
 . *Self-distributivity:* (a ▷ b) ▷ c = (a ▷ c) ▷ (b ▷ c) for all a, b, c
 ∈ Q.
 
-The _fundamental quandle_ of a knot is a complete invariant—two knots
-are equivalent if and only if their fundamental quandles are isomorphic.
-However, quandle isomorphism is computationally expensive and not always
-practical.
+The _fundamental quandle_ of a knot determines the knot up to mirror
+image with reversed orientation: two knots have isomorphic fundamental
+quandles if and only if they are equivalent or one is the reversed
+mirror image of the other. QuandleDB does not decide quandle
+isomorphism. It stores two keys computed from one diagram's
+presentation, and together they are _sound, incomplete and bounded_:
+
+* *Sound.* Equal strong keys (the hash of the canonical presentation)
+mean the two diagrams yield the same presentation, so the knots are the
+same up to reversed mirror image. An equal strong key therefore cannot
+rule out the reversed mirror image. Equal weak keys mean only that the
+listed invariants agree; that is a candidate, not a proof.
+* *Incomplete.* Two diagrams of one knot usually get different keys. The
+canonical presentation, and the generator count, relation count and
+degree partition in the weak key, belong to the diagram and are not knot
+invariants.
+* *Bounded.* The polynomial and colouring-histogram components of the
+weak key are computed only within stated size limits; beyond them the
+key carries a placeholder.
+
+Different keys therefore prove nothing: _unresolved is not unequal_. A
+key match is a candidate for an isotopy check, and a key mismatch is not
+a refutation.
 
 ==== 2.3 Homotopy Type Theory
 
