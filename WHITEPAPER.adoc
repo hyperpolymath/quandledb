@@ -131,8 +131,8 @@ presentation, and together they are _sound, incomplete and bounded_:
 
 * *Sound.* Equal strong keys (the hash of the canonical presentation)
 mean the two diagrams yield the same presentation, so the knots are the
-same up to reversed mirror image. The strong key cannot tell a knot
-from its reversed mirror image. Equal weak keys mean only that the
+same up to reversed mirror image. An equal strong key therefore cannot
+rule out the reversed mirror image. Equal weak keys mean only that the
 listed invariants agree; that is a candidate, not a proof.
 * *Incomplete.* Two diagrams of one knot usually get different keys. The
 canonical presentation, and the generator count, relation count and
