@@ -66,7 +66,7 @@ Four levels of equivalence certainty, matching the KRL type system
 (spec/type-system.md §3, spec/dependent-type-variants.md §3).
 """
 @enum ConfidenceLevel begin
-    ConfExact      # quandle isomorphism — sufficient
+    ConfExact      # checked witness; no invariant computed today reaches this
     ConfSufficient # combination sufficient for equivalence
     ConfNecessary  # necessary conditions met, not proven
     ConfHeuristic  # statistical / tabulated

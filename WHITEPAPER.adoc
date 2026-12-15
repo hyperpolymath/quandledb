@@ -198,8 +198,11 @@ each matching knot K, the _equivalence evidence_:
 KRL models three levels of identity:
 
 [arabic]
-. *Definitional equality* (`+==+`): Identical representations (same
-Gauss code). Decidable, trivial.
+. *Definitional equality* (`+==+`): Identical stored encodings (same
+diagram format and same canonical encoding). Decidable, trivial. It is
+only as fine as the encoding: a Gauss code carries no crossing signs, so
+a Gauss-only diagram and its mirror image share one encoding, while a PD
+encoding separates them.
 . *Propositional equality* (`+≅+`): Equivalent via invariants. Returns a
 _proof term_ recording which invariants matched.
 . *Path equality* (`+~+`): Equivalent via explicit isotopy (sequence of
