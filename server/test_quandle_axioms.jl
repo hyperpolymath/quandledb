@@ -669,6 +669,9 @@ end
 # sign-convention ambiguity (right-handed vs left-handed trefoil) makes
 # guessing brittle. They stay covered by the "populated + distinguishes"
 # tests in §12 until upstream fixtures are added.
+# Update 2026-12-15: Jones exact values are now pinned in
+# `test_jones_normalisation.jl`, on diagrams whose signs agree with their
+# arcs. That file also records why the named-knot PDs could not be used.
 #
 # Addresses PROOF-NARRATIVE.md §3 KT-2 and the follow-up issue #32
 # (KT-2 extension exact-fixture suite).

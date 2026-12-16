@@ -538,10 +538,21 @@ end
 Jones polynomial, guarded by `JONES_MAX_CROSSINGS` (KnotTheory's Kauffman
 bracket throws above 20 crossings; we return the deferred sentinel
 instead of propagating the throw).
+
+The diagram's writhe (sum of crossing signs) is passed to KnotTheory so the
+result is the Jones polynomial, not the bare Kauffman bracket. The bracket
+changes under a Reidemeister I move; the normalised polynomial does not.
+Skein.jl's KnotTheory extension normalises the same way. Exponents are in
+quarter powers of `t`, as KnotTheory returns them.
+
+The value is only as good as the diagram's crossing signs: see
+`test_jones_normalisation.jl` for the KnotTheory diagrams whose signs or
+arcs are known to be inconsistent.
 """
 function _safe_jones_serialised(pd::KnotTheory.PlanarDiagram)::String
     length(pd.crossings) > JONES_MAX_CROSSINGS && return HOMFLY_DEFERRED_SENTINEL
-    _serialise_int_poly(KnotTheory.jones_polynomial(pd))
+    wr = sum(c.sign for c in pd.crossings; init = 0)
+    _serialise_int_poly(KnotTheory.jones_polynomial(pd; wr = wr))
 end
 
 """

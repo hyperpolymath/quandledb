@@ -142,6 +142,12 @@ jobs:
       - name: Same-encoding bucket (definitional tier)
         run: julia --color=yes --project=server server/test_same_encoding_bucket.jl
 
+      # Part 2 of this file is @test_broken against the pinned KnotTheory
+      # revision above. Moving that pin to a revision that fixes the defects
+      # makes this step fail with "Unexpected Pass"; that is intended.
+      - name: Jones normalised by writhe; KnotTheory defects recorded
+        run: julia --color=yes --project=server server/test_jones_normalisation.jl
+
   agda-proofs:
     name: Agda proofs (--safe)
     runs-on: ubuntu-latest
