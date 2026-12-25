@@ -1,0 +1,324 @@
+// SPDX-License-Identifier: MPL-2.0
+= A Kripke version of the store: design
+:toc:
+:stem:
+
+[IMPORTANT]
+====
+*Reading of the request.* "A version of it for the Kripke language" is read
+here as: a variant of the database whose data model is a *Kripke model*
+(possible worlds, accessibility, valuation) and whose query language is the
+*basic modal language* (box and diamond). No document in quandledb or vocarium
+mentions Kripke. KRL stands for "Knot Resolution Language"
+(`docs/krl-safety-model.adoc`); it has no modal or possible-worlds reading
+anywhere in the repository. If "Kripke" names something else (for example a
+programming language of that name in the estate), this document is the wrong
+design and should be closed, not adapted.
+====
+
+== Status
+
+[cols="1,3"]
+|===
+|Design |This document. Provisional; no owner ruling yet.
+|Core |`server/kripke/Kripke.jl`, standard library only, single relation.
+|Tests |`server/kripke/test_kripke.jl`: run and passing (Julia 1.10.10).
+|Wired |*No.* Not reachable from `serve.jl`, KRL, or any endpoint. Unwired is not done.
+|Proofs |Theorems 1 and 4 are proved in Agda for the mathematical model:
+`verification/proofs/agda/KripkeInvariance.agda`, `--safe --without-K`, no
+postulates, no library; type-checked with Agda 2.6.3. This is *not* a proof
+of the Julia code, there is no Rocq or Lean recheck, and no PWG- grade is
+claimed. The quotient corollary is proved there too, for a quotient presented
+as a setoid: a given equivalence that is itself a bisimulation, same carrier,
+edges and valuation saturated (no quotient types, no `--cubical`). Theorems 2
+and 3 are tested only. Invariance and the quotient corollary are rechecked in
+core Lean 4 (no Mathlib): `verification/proofs/lean/KripkeInvariance.lean`,
+Lean 4.35.0, exit 0, `#print axioms` reports no axioms for both. The Lean
+version is Prop-valued where the Agda one is Set-valued. No Rocq recheck.
+|Not built |Multi-relation models, a text parser, storage tables, incremental
+maintenance, the Paige-Tarjan algorithm. Each is specified below.
+|===
+
+== 1. The model
+
+A store instance is a finite multi-modal Kripke model
+
+[stem]
+++++
+\mathcal{M} = (W, \{R_a\}_{a \in A}, V)
+++++
+
+* `W`: a finite set of *worlds*.
+* `A`: a finite set of *relation labels*; each stem:[R_a \subseteq W \times W]
+  is an *accessibility relation*.
+* stem:[V : P \to 2^W]: the *valuation*, sending each atom to the set of worlds
+  where it holds.
+
+The core in this change implements one unlabelled relation. Everything below
+generalises label by label; nothing in the algorithms couples two labels.
+
+== 2. What a world is
+
+Two readings are supported by the same structure. They are different
+databases and must not be mixed in one relation.
+
+=== 2.1 Quandle data: worlds are presentations (reading S)
+
+* A world is one stored *diagram* of a knot (a `KnotRecord` presentation).
+* stem:[R_{\Omega_1}, R_{\Omega_2}, R_{\Omega_3}] are single Reidemeister
+  moves. Each is symmetric. Their union, closed reflexively and transitively,
+  is ambient isotopy: an equivalence, so the derived relation `iso` is an S5
+  frame and each `iso`-class is a knot type.
+* Atoms are predicates of a diagram: `colourable(3)`, `jones = J`,
+  `quandle_key = k`, but also diagram-dependent ones such as
+  `crossings = 7` or `writhe = 2`.
+
+The point of the modal language here is that *being an invariant is a
+checkable formula*. An atom stem:[p] is an invariant of the stored data iff
+
+[stem]
+++++
+\mathcal{M} \models p \to [\mathit{iso}]\,p
+++++
+
+`jones = J` must satisfy this; `crossings = 7` must not be required to. A
+failed check is a correctness finding about the invariant code (or about a
+wrongly recorded move), with the offending pair of worlds as witness. This is
+the same obligation as PROOF-NEEDS M2 (Reidemeister invariance), stated as a
+query over stored data instead of a property test over generated data.
+
+Useful queries in this reading:
+
+[cols="2,3"]
+|===
+|`<iso> (crossings = 3)` |diagrams of knots that have *some* stored 3-crossing diagram
+|`[iso] (crossings >= 4)` |diagrams of knots with no stored diagram under 4 crossings (an upper-bound witness is absent; this is about the store, not about the crossing number)
+|`[r3] colourable(3)` |diagrams all of whose single-R3 neighbours are 3-colourable
+|===
+
+=== 2.2 Growth of the store: worlds are states (reading G)
+
+* A world is a *state of knowledge*: a set of established equivalences, as in
+  the e-graph that `spec/system-specs.adoc` describes as growing monotonically.
+* stem:[R_\le] is "is extended by": a preorder (reflexive, transitive).
+* Atoms are established facts: `equiv(K1, K2)`, `bucket(K, strong)`.
+* The valuation is *persistent*: a fact true at a state is true at every
+  later state.
+
+This is the intuitionistic Kripke reading. Section 7.2 says exactly which
+answers are stable under growth.
+
+=== 2.3 Vocarium tropes
+
+A trope is held under a `context` (use-situation) and a `record`; its
+transformation paths are recorded by Haec. The natural placement, offered as
+a proposal for vocarium's owner and not as a claim about its current design:
+
+* world = a *context* (use-situation);
+* stem:[R_h] = a Haec transformation kind `h` carrying use from one context to
+  another;
+* atom = "trope `t` is vokeable as evidence / answer / warrant here".
+
+Then `[h] p` reads "under every `h`-transformation the particular is still
+usable as `p`", and `<h> not p` asks for a transformation that loses it. This
+has not been checked against vocarium's schema or Hermeneia; nothing in
+vocarium was changed.
+
+== 3. What is stored, what is indexed
+
+Stored (the ground truth; everything else is derived):
+
+[cols="1,3"]
+|===
+|`world(id)` |UUIDv8 identifier, payload reference (diagram / state / context)
+|`edge(label, src, dst)` |one row per pair in stem:[R_a]; primary key `(label, src, dst)`
+|`val(atom, world)` |one row per true atom at a world; absence means false (closed world)
+|`frame(label, condition)` |the declared frame conditions (section 6)
+|`atom(name)` |the declared atoms; a query naming an undeclared atom is an error
+|===
+
+Indexed (derived; each can be dropped and rebuilt):
+
+[cols="1,3"]
+|===
+|`succ(label, src) -> dst*` |forward adjacency, sorted; used by frame checks and refinement
+|`pred(label, dst) -> src*` |*reverse* adjacency; this is the index the checker runs on (pre-image of a world set)
+|`ext(atom) -> bitmap over W` |extension of each atom as a bit vector
+|`class(world) -> class id` |the bisimulation class (section 7.1); the materialised quotient
+|`ext(phi)` for registered formulas |optional materialised views; valid until an edge or valuation row in the cone of `phi` changes
+|===
+
+Diagram-dependent atoms and invariant atoms should be declared separately:
+quotienting over invariant atoms only collapses each `iso`-class to one
+world (the knot type), while including diagram atoms keeps diagrams apart.
+Which atom set a `class` index is built over is part of its name.
+
+== 4. The query language
+
+Abstract syntax:
+
+[source]
+----
+phi ::= true | p | not phi | phi and phi | phi or phi
+      | [a] phi          (box:     every a-successor satisfies phi)
+      | <a> phi          (diamond: some  a-successor satisfies phi)
+----
+
+`false`, `phi -> psi` are abbreviations. Proposed surface forms, to be grafted
+onto KRL only by a KRL owner decision (the core takes the AST directly):
+
+[source]
+----
+worlds where phi          -- the extension: { w | M, w |= phi }
+check phi at w            -- one world: Bool
+valid phi                 -- phi holds at every world: Bool, with a counter-world on failure
+----
+
+Semantics (standard):
+
+[stem]
+++++
+\begin{aligned}
+\mathcal{M}, w &\models p &&\iff w \in V(p)\\
+\mathcal{M}, w &\models \lnot\varphi &&\iff \mathcal{M}, w \not\models \varphi\\
+\mathcal{M}, w &\models \varphi\land\psi &&\iff \text{both}\\
+\mathcal{M}, w &\models [a]\varphi &&\iff \forall v.\; w R_a v \Rightarrow \mathcal{M}, v \models \varphi\\
+\mathcal{M}, w &\models \langle a\rangle\varphi &&\iff \exists v.\; w R_a v \land \mathcal{M}, v \models \varphi
+\end{aligned}
+++++
+
+Two consequences worth stating because they surprise users: at a world with
+no successors `[a] phi` is true for every `phi` and `<a> phi` is false for
+every `phi`. The tests pin both.
+
+== 5. Evaluation and complexity
+
+The checker labels sub-formulas bottom-up with their extensions (bit
+vectors). Boolean connectives are word-parallel. `<a> phi` is the pre-image
+of `ext(phi)` through `pred(a, .)`; `[a] phi` is the complement of the
+pre-image of the complement. Each modal operator touches each edge at most
+once.
+
+[cols="2,3"]
+|===
+|Model checking, `worlds where phi` |stem:[O(|\varphi| \cdot (|W| + |R|))] time, stem:[O(|\varphi| \cdot |W|)] bits; this is what the core implements
+|`check phi at w` |same bound in the core; a top-down evaluator bounded by the modal depth of `phi` around `w` is the obvious refinement, not built
+|Bisimulation classes |Paige-Tarjan: stem:[O(|R| \log |W|)]. The core uses naive signature refinement, at most stem:[|W|] rounds of stem:[O(|W| + |R|)] signature work each (plus sorting): correct, not optimal
+|Frame checks, whole model |reflexive, serial: stem:[O(|W|)]; symmetric: stem:[O(|R| \log d)]; transitive, euclidean: stem:[O(\sum_w d_w^2 \log d)]
+|Frame checks, one inserted edge stem:[(u,v)] |reflexive/serial: none; symmetric: one lookup; transitive: stem:[\mathit{pred}(u) \times \{v\}] and stem:[\{u\} \times \mathit{succ}(v)]. Not built
+|===
+
+What the store deliberately does *not* do: decide satisfiability or validity
+over all models. That is PSPACE-complete for K and NP-complete for S5; it is
+a prover's job. Every query here is evaluated against the one stored model,
+so every query terminates in the bound above. This matches the
+total-evaluation tier of the KRL safety model.
+
+== 6. Frame conditions as constraints
+
+A frame condition is declared per relation label and enforced as an
+integrity constraint: a write that would break it is rejected with a witness.
+It is never repaired silently (no automatic closure).
+
+[cols="1,2,2"]
+|===
+|Condition |First-order form |Modal axiom it corresponds to
+
+|reflexive |stem:[\forall w.\; wRw] |T: stem:[\Box p \to p]
+|symmetric |stem:[wRv \Rightarrow vRw] |B: stem:[p \to \Box\Diamond p]
+|transitive |stem:[wRv \land vRu \Rightarrow wRu] |4: stem:[\Box p \to \Box\Box p]
+|serial |stem:[\forall w\,\exists v.\; wRv] |D: stem:[\Box p \to \Diamond p]
+|euclidean |stem:[wRv \land wRu \Rightarrow vRu] |5: stem:[\Diamond p \to \Box\Diamond p]
+|persistent |stem:[w \in V(p) \land wRv \Rightarrow v \in V(p)] |a *model* condition (it constrains stem:[V]), listed here because it is enforced the same way
+|===
+
+Reading S declares `r1`, `r2`, `r3` symmetric and `iso` reflexive, symmetric,
+transitive. Reading G declares `le` reflexive, transitive, persistent.
+
+The value of declaring a condition is that the corresponding axiom becomes a
+law the optimiser may use: under `transitive`, `[a][a] phi` may be answered
+from `[a] phi` in one direction; under S5 a nested modality collapses to its
+innermost operator. No such rewrite is implemented; none may be implemented
+for a label whose condition is not declared and checked.
+
+== 7. The theorems that make the store sound
+
+=== 7.1 Bisimulation invariance (the quotient is safe)
+
+A relation stem:[Z \subseteq W \times W'] is a *bisimulation* when
+stem:[w Z w'] implies: (atoms) stem:[w] and stem:[w'] satisfy the same atoms;
+(forth) each stem:[a]-successor of stem:[w] is stem:[Z]-related to some
+stem:[a]-successor of stem:[w']; (back) the converse.
+
+Theorem 1 (invariance):: If stem:[w Z w'] for a bisimulation stem:[Z], then
+stem:[\mathcal{M}, w \models \varphi \iff \mathcal{M}', w' \models \varphi]
+for every formula stem:[\varphi].
+
+Corollary (quotient):: Let stem:[\sim] be the largest bisimulation on
+stem:[\mathcal{M}] and stem:[\mathcal{M}/{\sim}] the quotient. Then for every
+stem:[\varphi] and stem:[w]:
+stem:[\mathcal{M}, w \models \varphi \iff \mathcal{M}/{\sim}, [w] \models \varphi].
+So the store may keep, index and evaluate on the quotient and answer every
+query about the original exactly.
+
+Theorem 2 (Hennessy-Milner, finite case):: On a finite model, two worlds that
+satisfy the same formulas are bisimilar. So the quotient is the *smallest*
+model with this property: any merge coarser than stem:[\sim] changes some
+answer. The negative tests exhibit one.
+
+Theorem 3 (constraints survive):: The quotient map is a surjective bounded
+morphism of frames, and validity of a modal formula on a frame is preserved
+by such maps. Hence the five frame conditions of section 6, each defined by
+a modal axiom, hold on the quotient whenever they hold on the original.
+
+For reading S over invariant atoms only, Theorems 1 and 3 give: each
+`iso`-class quotients to a single reflexive world, so the stored object is no
+longer a diagram. It is *not* thereby the knot type: two different knot types
+whose declared invariant atoms all agree are bisimilar and quotient to the
+same world. The quotient is the store modulo what the declared invariants can
+distinguish (the existing notion of a bucket), no finer. Identity of knot
+types needs a complete invariant among the atoms, which the store does not
+claim to have.
+
+Caveat, stated because it bounds the claim: bisimulation invariance is for
+*this* language. Adding counting ("at least two successors"), converse
+modalities, or nominals makes the plain quotient unsound for the larger
+language; each needs its own, finer, bisimulation.
+
+=== 7.2 Persistence (growth never retracts an answer)
+
+Theorem 4 (persistence):: Let stem:[R] be transitive and stem:[V] persistent.
+Then every formula built from atoms, `true`, `and`, `or` and box is
+persistent: stem:[w \models \varphi] and stem:[wRv] imply stem:[v \models \varphi].
+
+Proof sketch: atoms by hypothesis; `and`/`or` by induction; for
+stem:[\Box\psi], every successor of stem:[v] is a successor of stem:[w] by
+transitivity. Diamond and negation are outside the fragment, and the tests
+show a diamond answer being retracted.
+
+For reading G this is the cache-soundness statement: a materialised answer
+to a box-positive query stays correct as the store grows, so such views need
+no invalidation; a view over a formula using diamond or negation must be
+invalidated on growth.
+
+=== 7.3 What is tested, what is proved
+
+[cols="2,3"]
+|===
+|Checker agrees with the definition |tested against an independent recursive oracle on random models and formulas
+|Theorem 1 corollary |tested: quotient answers equal original answers on random models and formulas; quotient of a quotient merges nothing
+|Theorem 2 |one direction tested by counterexample only (an unsound merge changes an answer)
+|Theorem 3 |tested for the five conditions on random models; each condition was exercised
+|Theorem 4 |tested on random transitive persistent models; negative cases for diamond and for a non-persistent valuation
+|Theorem 1 (invariance), Theorem 4 (persistence) |proved in Agda for the model (see Status); ungraded
+|Quotient corollary |proved in Agda for the setoid presentation: the quotient map is a bisimulation, so answers agree, and answers do not depend on the representative; ungraded
+|Theorems 2 and 3; that the largest bisimulation is an equivalence; that `bisimulation_classes` computes such an equivalence; any other link from the Agda model to `Kripke.jl` |*not proved*
+|===
+
+== 8. Next steps, in dependency order
+
+. Owner confirms or corrects the reading at the top.
+. Rocq and Lean rechecks of the Agda file; Agda: the largest bisimulation is an equivalence, and Theorem 3.
+. Labelled relations in the core; then the storage tables of section 3.
+. Incremental frame checks on write; Paige-Tarjan for the `class` index.
+. Only then: a KRL surface, behind the KRL owner's decision.
