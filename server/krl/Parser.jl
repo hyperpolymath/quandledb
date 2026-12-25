@@ -42,6 +42,17 @@ end
 Base.showerror(io::IO, e::KRLParseError) =
     print(io, "KRLParseError at L$(e.line):C$(e.col): $(e.msg)")
 
+# An integer literal that does not fit in `Int` is the client's error, not an
+# internal one: report it as a parse error at the literal, never let
+# `OverflowError` escape the parser.
+function _int_literal(tok)::Int
+    v = tryparse(Int, tok.value)
+    v === nothing && throw(KRLParseError(
+        "integer literal $(tok.value) is out of range (max $(typemax(Int)))",
+        tok.line, tok.col))
+    v
+end
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Parser state
 # ─────────────────────────────────────────────────────────────────────────────
@@ -376,13 +387,13 @@ end
 function _parse_take_stage(ps::ParserState)::KRLTakeStage
     t = _expect!(ps, :keyword, "take")
     n_tok = _expect!(ps, :integer)
-    KRLTakeStage(parse(Int, n_tok.value), t.line, t.col)
+    KRLTakeStage(_int_literal(n_tok), t.line, t.col)
 end
 
 function _parse_skip_stage(ps::ParserState)::KRLSkipStage
     t = _expect!(ps, :keyword, "skip")
     n_tok = _expect!(ps, :integer)
-    KRLSkipStage(parse(Int, n_tok.value), t.line, t.col)
+    KRLSkipStage(_int_literal(n_tok), t.line, t.col)
 end
 
 function _parse_return_stage(ps::ParserState)::KRLReturnStage
@@ -710,7 +721,7 @@ function _parse_primary(ps::ParserState)::KRLExpr
     # string literal
     t.kind == :string  && (_advance!(ps); return KRLString(t.value,         t.line, t.col))
     # integer literal
-    t.kind == :integer && (_advance!(ps); return KRLInt(parse(Int, t.value), t.line, t.col))
+    t.kind == :integer && (_advance!(ps); return KRLInt(_int_literal(t), t.line, t.col))
     # float literal
     t.kind == :float   && (_advance!(ps); return KRLFloat(parse(Float64, t.value), t.line, t.col))
     # knot name: 3_1, 5_2, 10_139
@@ -805,7 +816,7 @@ end
 function _parse_signed_int(ps::ParserState)::Int
     neg = _match!(ps, :minus)
     tok = _expect!(ps, :integer)
-    v   = parse(Int, tok.value)
+    v   = _int_literal(tok)
     neg ? -v : v
 end
 
