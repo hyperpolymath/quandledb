@@ -233,6 +233,16 @@ stage(q, i) = q.stages[i]
         @test occursin("DISTINCT", err.value.msg) || occursin("unique", err.value.msg)
     end
 
+    @testset "LIMIT / OFFSET / literal out of Int range → KRLParseError" begin
+        big = "99999999999999999999999"
+        for src in ("SELECT * FROM knots LIMIT $big",
+                    "SELECT * FROM knots LIMIT 1 OFFSET $big",
+                    "SELECT * FROM knots WHERE crossing_number = $big")
+            err = @test_throws KRLParseError parse_sql(src)
+            @test occursin("out of range", err.value.msg)
+        end
+    end
+
     @testset "NULL → KRLParseError with hint" begin
         err = @test_throws KRLParseError parse_sql("SELECT * FROM knots WHERE x IS NULL")
         @test occursin("none", err.value.msg) || occursin("NULL", err.value.msg)

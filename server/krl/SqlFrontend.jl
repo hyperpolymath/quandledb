@@ -171,14 +171,14 @@ function _parse_sql_query(ps::ParserState)::KRLQuery
     # LIMIT
     if _kw(ps, "limit")
         ltok = _advance!(ps)
-        n    = parse(Int, _expect!(ps, :integer).value)
+        n    = _int_literal(_expect!(ps, :integer))
         push!(stages, KRLTakeStage(n, ltok.line, ltok.col))
     end
 
     # OFFSET
     if _kw(ps, "offset")
         otok = _advance!(ps)
-        n    = parse(Int, _expect!(ps, :integer).value)
+        n    = _int_literal(_expect!(ps, :integer))
         push!(stages, KRLSkipStage(n, otok.line, otok.col))
     end
 
