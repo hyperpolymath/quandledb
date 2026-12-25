@@ -264,9 +264,13 @@ by such maps. Hence the five frame conditions of section 6, each defined by
 a modal axiom, hold on the quotient whenever they hold on the original.
 
 For reading S over invariant atoms only, Theorems 1 and 3 give: each
-`iso`-class quotients to a single reflexive world. The stored object is then
-the knot type and not a diagram of it: equivalence as identity, obtained as a
-theorem about the store and not as a convention.
+`iso`-class quotients to a single reflexive world, so the stored object is no
+longer a diagram. It is *not* thereby the knot type: two different knot types
+whose declared invariant atoms all agree are bisimilar and quotient to the
+same world. The quotient is the store modulo what the declared invariants can
+distinguish (the existing notion of a bucket), no finer. Identity of knot
+types needs a complete invariant among the atoms, which the store does not
+claim to have.
 
 Caveat, stated because it bounds the claim: bisimulation invariance is for
 *this* language. Adding counting ("at least two successors"), converse
