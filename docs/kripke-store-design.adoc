@@ -28,7 +28,10 @@ design and should be closed, not adapted.
 `verification/proofs/agda/KripkeInvariance.agda`, `--safe --without-K`, no
 postulates, no library; type-checked with Agda 2.6.3. This is *not* a proof
 of the Julia code, there is no Rocq or Lean recheck, and no PWG- grade is
-claimed. The quotient corollary and Theorems 2 and 3 are tested only.
+claimed. The quotient corollary is proved there too, for a quotient presented
+as a setoid: a given equivalence that is itself a bisimulation, same carrier,
+edges and valuation saturated (no quotient types, no `--cubical`). Theorems 2
+and 3 are tested only.
 |Not built |Multi-relation models, a text parser, storage tables, incremental
 maintenance, the Paige-Tarjan algorithm. Each is specified below.
 |===
@@ -305,13 +308,14 @@ invalidated on growth.
 |Theorem 3 |tested for the five conditions on random models; each condition was exercised
 |Theorem 4 |tested on random transitive persistent models; negative cases for diamond and for a non-persistent valuation
 |Theorem 1 (invariance), Theorem 4 (persistence) |proved in Agda for the model (see Status); ungraded
-|Quotient corollary, Theorems 2 and 3; any link from the Agda model to `Kripke.jl` |*not proved*
+|Quotient corollary |proved in Agda for the setoid presentation: the quotient map is a bisimulation, so answers agree, and answers do not depend on the representative; ungraded
+|Theorems 2 and 3; that the largest bisimulation is an equivalence; that `bisimulation_classes` computes such an equivalence; any other link from the Agda model to `Kripke.jl` |*not proved*
 |===
 
 == 8. Next steps, in dependency order
 
 . Owner confirms or corrects the reading at the top.
-. Agda: the quotient map is a bisimulation (the corollary); Rocq and Lean rechecks of Theorems 1 and 4.
+. Rocq and Lean rechecks of the Agda file; Agda: the largest bisimulation is an equivalence, and Theorem 3.
 . Labelled relations in the core; then the storage tables of section 3.
 . Incremental frame checks on write; Paige-Tarjan for the `class` index.
 . Only then: a KRL surface, behind the KRL owner's decision.

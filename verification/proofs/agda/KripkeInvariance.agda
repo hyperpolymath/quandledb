@@ -129,3 +129,49 @@ module Persistence (M : Model)
   persistence (por a b)  r (inl x) = inl (persistence a r x)
   persistence (por a b)  r (inr y) = inr (persistence b r y)
   persistence (pbox φ)   r h       = λ u s → h u (trans r s)
+
+-- Corollary (the store's quotient).  Stated WITHOUT quotient types (no
+-- --cubical): the quotient is presented as a SETOID.  It is given by a
+-- relation ≈ on the worlds of M that is (a) an equivalence and (b) itself a
+-- bisimulation from M to M.  The quotient model Q keeps the carrier of M and
+-- saturates edges and valuation under ≈; two worlds of Q are "the same
+-- class" exactly when they are ≈-related.  The quotient map is the identity
+-- on carriers, and the theorem is that ≈ is a bisimulation from M to Q.
+--
+-- NOT covered here: that the classes computed by `bisimulation_classes` in
+-- Kripke.jl form such a ≈ (that is a claim about the Julia code), and that
+-- the largest bisimulation on a model is an equivalence.
+module Quotient (M : Model) (E : Bisimulation M M)
+  (let _≈_ = Bisimulation.Z E)
+  (refl  : ∀ {w} → w ≈ w)
+  (sym   : ∀ {u v} → u ≈ v → v ≈ u)
+  (trans : ∀ {u v w} → u ≈ v → v ≈ w → u ≈ w) where
+
+  private module E = Bisimulation E
+
+  Q : Model
+  W Q     = W M
+  R Q u v = Σ (W M) (λ a → Σ (W M) (λ b → (u ≈ a) × (R M a b × (b ≈ v))))
+  V Q p u = Σ (W M) (λ a → (u ≈ a) × V M p a)
+
+  quotient-map : Bisimulation M Q
+  Bisimulation.Z      quotient-map = _≈_
+  Bisimulation.atoms→ quotient-map {w} p z h = ex w (sym z & h)
+  Bisimulation.atoms← quotient-map p z (ex a (e & h)) = E.atoms← p (trans z e) h
+  Bisimulation.forth  quotient-map {w} {w'} {v} z r =
+    ex v (ex w (ex v (sym z & (r & refl))) & refl)
+  Bisimulation.back   quotient-map z (ex a (ex b (e₁ & (r & e₂)))) =
+    ex (wit k) (fst (prf k) & trans (snd (prf k)) e₂)
+    where k = E.back (trans z e₁) r
+
+  -- Every query has the same answer on M at w and on the quotient at the
+  -- class of w.
+  quotient-sound : ∀ φ w → (sat M w φ → sat Q w φ) × (sat Q w φ → sat M w φ)
+  quotient-sound φ w = Invariance.invariance quotient-map φ refl
+
+  -- Answers on the quotient do not depend on the representative.
+  class-independent : ∀ φ {u v} → u ≈ v →
+                      (sat Q u φ → sat Q v φ) × (sat Q v φ → sat Q u φ)
+  class-independent φ {u} {v} e =
+    (λ h → fst (quotient-sound φ v) (Invariance.to E φ e (snd (quotient-sound φ u) h)))
+    & (λ h → fst (quotient-sound φ u) (Invariance.from E φ e (snd (quotient-sound φ v) h)))
