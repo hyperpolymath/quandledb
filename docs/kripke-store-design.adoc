@@ -24,9 +24,11 @@ design and should be closed, not adapted.
 |Core |`server/kripke/Kripke.jl`, standard library only, single relation.
 |Tests |`server/kripke/test_kripke.jl`: run and passing (Julia 1.10.10).
 |Wired |*No.* Not reachable from `serve.jl`, KRL, or any endpoint. Unwired is not done.
-|Proofs |*None.* Section 7 states the theorems; they are tested on random
-finite models, not machine-checked. The theory obligations belong to Agda
-(rechecked in Rocq and Lean) under PROOF-POLICY; none has been started.
+|Proofs |Theorems 1 and 4 are proved in Agda for the mathematical model:
+`verification/proofs/agda/KripkeInvariance.agda`, `--safe --without-K`, no
+postulates, no library; type-checked with Agda 2.6.3. This is *not* a proof
+of the Julia code, there is no Rocq or Lean recheck, and no PWG- grade is
+claimed. The quotient corollary and Theorems 2 and 3 are tested only.
 |Not built |Multi-relation models, a text parser, storage tables, incremental
 maintenance, the Paige-Tarjan algorithm. Each is specified below.
 |===
@@ -302,13 +304,14 @@ invalidated on growth.
 |Theorem 2 |one direction tested by counterexample only (an unsound merge changes an answer)
 |Theorem 3 |tested for the five conditions on random models; each condition was exercised
 |Theorem 4 |tested on random transitive persistent models; negative cases for diamond and for a non-persistent valuation
-|Machine-checked proof of any of the above |*not done*
+|Theorem 1 (invariance), Theorem 4 (persistence) |proved in Agda for the model (see Status); ungraded
+|Quotient corollary, Theorems 2 and 3; any link from the Agda model to `Kripke.jl` |*not proved*
 |===
 
 == 8. Next steps, in dependency order
 
 . Owner confirms or corrects the reading at the top.
-. Agda statements of Theorems 1 and 4 for finite models (theory; PROOF-POLICY).
+. Agda: the quotient map is a bisimulation (the corollary); Rocq and Lean rechecks of Theorems 1 and 4.
 . Labelled relations in the core; then the storage tables of section 3.
 . Incremental frame checks on write; Paige-Tarjan for the `class` index.
 . Only then: a KRL surface, behind the KRL owner's decision.
