@@ -514,4 +514,21 @@ stage(q, i) = q.stages[i]
         end
     end
 
+    @testset "Error: out-of-range integer literal is a parse error" begin
+        # Regression: these escaped as OverflowError, which the server does
+        # not classify as a client parse error.
+        big = "99999999999999999999999"
+        for src in ("from knots | take $big",
+                    "from knots | skip $big",
+                    "from knots | filter crossing_number == $big",
+                    "from knots | filter crossing_number == -$big")
+            err = try parse_krl(src); nothing catch e; e end
+            @test err isa KRLParseError
+            @test err isa KRLParseError && occursin("out of range", err.msg)
+            @test err isa KRLParseError && err.line == 1 && err.col > 1
+        end
+        # The largest representable literal still parses.
+        @test parse_krl("from knots | take $(typemax(Int))") !== nothing
+    end
+
 end # @testset "KRL Parser"
