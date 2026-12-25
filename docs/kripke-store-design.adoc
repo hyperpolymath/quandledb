@@ -31,7 +31,10 @@ of the Julia code, there is no Rocq or Lean recheck, and no PWG- grade is
 claimed. The quotient corollary is proved there too, for a quotient presented
 as a setoid: a given equivalence that is itself a bisimulation, same carrier,
 edges and valuation saturated (no quotient types, no `--cubical`). Theorems 2
-and 3 are tested only.
+and 3 are tested only. Invariance and the quotient corollary are rechecked in
+core Lean 4 (no Mathlib): `verification/proofs/lean/KripkeInvariance.lean`,
+Lean 4.35.0, exit 0, `#print axioms` reports no axioms for both. The Lean
+version is Prop-valued where the Agda one is Set-valued. No Rocq recheck.
 |Not built |Multi-relation models, a text parser, storage tables, incremental
 maintenance, the Paige-Tarjan algorithm. Each is specified below.
 |===
